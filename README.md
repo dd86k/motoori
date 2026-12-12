@@ -68,5 +68,3 @@ Issues:
 
 Usually just `dub` to build and run a debug build.
 `dub build -b release --compiler=ldc2` for releases.
-
-You will need libmicrohttpd dynamic libraries.

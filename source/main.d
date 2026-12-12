@@ -19,22 +19,22 @@ private:
 
 // Public resources are served from fixed URLs without a cache-busting suffix,
 // so the window has to stay short enough for an update to be picked up.
-enum const(char) *PUB_CACHE_CONTROL = "public, max-age=3600";
+enum string PUB_CACHE_CONTROL = "public, max-age=3600";
 
 /// Serve a public resource, under GET and HEAD.
 ///
-/// Release builds read the file once, at startup, and hand MHD a persistent
+/// Release builds read the file once, at startup, and hand the server a persistent
 /// pointer to it. Debug builds re-read it per request, so editing a stylesheet
 /// or a script only needs a refresh; the reply has to be copied there, as the
-/// bytes are GC-owned and would otherwise be collected under MHD.
-HTTPServer addPubRoute(HTTPServer http, string path, const(char) *contentType)
+/// bytes are GC-owned and would otherwise be collected under the server.
+HTTPServer addPubRoute(HTTPServer http, string path, const(char)[] contentType)
 {
     debug
         string source = "pub"~path;
     else
         ubyte[] buffer = cast(ubyte[])readAll( "pub"~path );
 
-    int delegate(ref HTTPRequest) handler = (ref HTTPRequest req)
+    RequestHandler handler = (ref HTTPRequest req)
     {
         debug
         {
@@ -49,7 +49,6 @@ HTTPServer addPubRoute(HTTPServer http, string path, const(char) *contentType)
             req.addHeader("Cache-Control", PUB_CACHE_CONTROL);
             req.reply(200, HTTPReply.staticBuffer(buffer), contentType);
         }
-        return REQUEST_OK;
     };
 
     return http
@@ -109,7 +108,6 @@ HTTPServer addRobotsRoute(HTTPServer http)
 
         req.addHeader("Cache-Control", PUB_CACHE_CONTROL);
         req.reply(200, buffer, "text/plain");
-        return REQUEST_OK;
     });
 }
 
@@ -798,11 +796,11 @@ int main(string[] args)
             // Clients of the API get told what went wrong in the format they asked for
             if (isAPIPath(req.path))
             {
-                if (HttpServerException httpex = cast(HttpServerException)ex)
-                    replyAPIError(req, httpex.code, httpex.msg);
+                if (HTTPServerException httpex = cast(HTTPServerException)ex)
+                    replyAPIError(req, httpex.status, httpex.msg);
                 else
                     replyAPIError(req, 500, "Internal Error");
-                return REQUEST_OK;
+                return;
             }
 
             HTTPReply buffer = HTTPReply.create(4 * 1024);
@@ -810,10 +808,10 @@ int main(string[] args)
             prepareHeader(buffer, req, "OEDB", null, null, ActiveTab.none, null, true);
 
             int status = void;
-            if (HttpServerException httpex = cast(HttpServerException)ex)
+            if (HTTPServerException httpex = cast(HTTPServerException)ex)
             {
-                status = httpex.code;
-                buffer.writef(`<h1>%s - %s</h1>`, httpex.code, httpex.msg);
+                status = httpex.status;
+                buffer.writef(`<h1>%s - %s</h1>`, httpex.status, httpex.msg);
             }
             else
             {
@@ -834,7 +832,6 @@ int main(string[] args)
             prepareFooter(buffer);
 
             req.reply(status, buffer, "text/html");
-            return REQUEST_OK;
         })
         .addRoute("GET", "/", (ref HTTPRequest req)
         {
@@ -914,7 +911,6 @@ int main(string[] args)
             
             req.reply(200, buffer, "text/html");
             collectPeriodically();
-            return REQUEST_OK;
         })
         .addRoute("GET", "/about", (ref HTTPRequest req)
         {
@@ -1008,14 +1004,13 @@ int main(string[] args)
             buffer.put(`<ul>`);
             buffer.put(`<li><a href="https://jenil.github.io/chota/">Chota CSS Framework 0.8.0</a></li>`);
             buffer.put(`<li><a href="https://feathericons.com/">Feather Icons 4.29</a></li>`);
-            buffer.put(`<li><a href="https://www.gnu.org/software/libmicrohttpd/">libmicrohttpd</a></li>`);
+            buffer.put(`<li><a href="https://github.com/dd86k/ddhttpd">ddhttpd</a></li>`);
             buffer.put(`</ul>`);
             
             prepareFooter(buffer);
             
             req.reply(200, buffer, "text/html");
             collectPeriodically();
-            return REQUEST_OK;
         })
         .addRoute("GET", "/api", (ref HTTPRequest req)
         {
@@ -1330,7 +1325,6 @@ int main(string[] args)
             
             req.reply(200, buffer, "text/html");
             collectPeriodically();
-            return REQUEST_OK;
         })
         //
         // C runtime paths
@@ -1362,7 +1356,6 @@ int main(string[] args)
             
             req.reply(200, buffer, "text/html");
             collectPeriodically();
-            return REQUEST_OK;
         })
         .addRoute("GET", "/crt/msvc", (ref HTTPRequest req)
         {
@@ -1379,7 +1372,6 @@ int main(string[] args)
             
             req.reply(200, buffer, "text/html");
             collectPeriodically();
-            return REQUEST_OK;
         })
         .addRoute("GET", "/crt/gnu", (ref HTTPRequest req)
         {
@@ -1396,7 +1388,6 @@ int main(string[] args)
             
             req.reply(200, buffer, "text/html");
             collectPeriodically();
-            return REQUEST_OK;
         })
         .addRoute("GET", "/crt/musl", (ref HTTPRequest req)
         {
@@ -1413,7 +1404,6 @@ int main(string[] args)
             
             req.reply(200, buffer, "text/html");
             collectPeriodically();
-            return REQUEST_OK;
         })
         //
         // Windows paths
@@ -1478,7 +1468,6 @@ int main(string[] args)
             
             req.reply(200, buffer, "text/html");
             collectPeriodically();
-            return REQUEST_OK;
         })
         .addRoute("GET", "/windows/error-types", (ref HTTPRequest req)
         {
@@ -1694,7 +1683,6 @@ int main(string[] args)
             
             req.reply(200, buffer, "text/html");
             collectPeriodically();
-            return REQUEST_OK;
         })
         .addRoute("GET", "/windows/modules", (ref HTTPRequest req)
         {
@@ -1759,7 +1747,6 @@ int main(string[] args)
 
             req.reply(200, buffer, "text/html");
             collectPeriodically();
-            return REQUEST_OK;
         })
         .addRoute("GET", "/windows/headers", (ref HTTPRequest req)
         {
@@ -1815,7 +1802,6 @@ int main(string[] args)
 
             req.reply(200, buffer, "text/html");
             collectPeriodically();
-            return REQUEST_OK;
         })
         .addRoute("GET", "/windows/bugcodes", (ref HTTPRequest req)
         {
@@ -1910,7 +1896,6 @@ int main(string[] args)
 
             req.reply(200, buffer, "text/html");
             collectPeriodically();
-            return REQUEST_OK;
         })
         .addRoute("GET", "/windows/cmprob", (ref HTTPRequest req)
         {
@@ -1971,7 +1956,6 @@ int main(string[] args)
 
             req.reply(200, buffer, "text/html");
             collectPeriodically();
-            return REQUEST_OK;
         })
         .addRoute("GET", "/windows/win32", (ref HTTPRequest req)
         {
@@ -2030,22 +2014,21 @@ int main(string[] args)
 
             req.reply(200, buffer, "text/html");
             collectPeriodically();
-            return REQUEST_OK;
         })
         .addRoute("GET", "/windows/win32/:listing", (ref HTTPRequest req)
         {
             string qlisting = req.params["listing"];
             if (qlisting.length == 0)
-                throw new HttpServerException(HTTPStatus.badRequest, HTTPMsg.badRequest, req);
+                throw new HTTPServerException(HTTPStatus.badRequest);
 
             char[256] keybuf = void;
             const(char)[] key = toLowerBuf(keybuf, qlisting);
             if (key is null)
-                throw new HttpServerException(HTTPStatus.badRequest, HTTPMsg.badRequest, req);
+                throw new HTTPServerException(HTTPStatus.badRequest);
 
             Win32Doc doc = databaseWin32Doc(key);
             if (doc.key == string.init)
-                throw new HttpServerException(HTTPStatus.notFound, HTTPMsg.notFound, req);
+                throw new HTTPServerException(HTTPStatus.notFound);
 
             size_t reserve = PAGE_MARKUP + doc.html.length;
             foreach (ref Win32Entry entry; doc.entries)
@@ -2123,22 +2106,21 @@ int main(string[] args)
 
             req.reply(200, buffer, "text/html");
             collectPeriodically();
-            return REQUEST_OK;
         })
         .addRoute("GET", "/search", (ref HTTPRequest req)
         {
             import std.datetime.stopwatch : StopWatch;
             
-            string query = req.param("q");
+            string query = req.query("q");
             if (query == null)
-                throw new HttpServerException(400, "Bad Request", req);
+                throw new HTTPServerException(HTTPStatus.badRequest);
             
             char[256] urlbuf = void;
             string exact = searchExactURL(urlbuf, query);
             if (exact)
             {
                 req.redirect(302, exact);
-                return REQUEST_OK;
+                return;
             }
             
             string escaped = escapeHtml(query);
@@ -2240,17 +2222,16 @@ int main(string[] args)
 
             req.reply(200, buffer, "text/html");
             collectPeriodically();
-            return REQUEST_OK;
         })
         .addRoute("GET", "/windows/header/:header", (ref HTTPRequest req)
         {
             string header = req.params["header"];
             if (header.length == 0)
-                throw new HttpServerException(HTTPStatus.badRequest, HTTPMsg.badRequest, req);
+                throw new HTTPServerException(HTTPStatus.badRequest);
             
             WindowsHeader winheader = databaseWindowsHeader( header );
             if (winheader.name == string.init)
-                throw new HttpServerException(HTTPStatus.notFound, HTTPMsg.notFound, req);
+                throw new HTTPServerException(HTTPStatus.notFound);
 
             size_t reserve = PAGE_MARKUP + winheader.description.length;
             foreach (ref sym; winheader.symbolics)
@@ -2314,17 +2295,16 @@ int main(string[] args)
 
             req.reply(200, buffer, "text/html");
             collectPeriodically();
-            return REQUEST_OK;
         })
         .addRoute("GET", "/windows/module/:module", (ref HTTPRequest req)
         {
             string module_ = req.params["module"];
             if (module_ == null)
-                throw new HttpServerException(HTTPStatus.badRequest, HTTPMsg.badRequest, req);
+                throw new HTTPServerException(HTTPStatus.badRequest);
             
             WindowsModule mod = databaseWindowsModule(module_);
             if (mod.name == string.init)
-                throw new HttpServerException(HTTPStatus.notFound, HTTPMsg.notFound, req);
+                throw new HTTPServerException(HTTPStatus.notFound);
 
             size_t rowmarkup = ROW_MARKUP + releaseTagsMarkup();
             size_t reserve = PAGE_MARKUP + mod.description.length;
@@ -2385,17 +2365,16 @@ int main(string[] args)
 
             req.reply(200, buffer, "text/html");
             collectPeriodically();
-            return REQUEST_OK;
         })
         .addRoute("GET", "/windows/code/:code", (ref HTTPRequest req)
         {
             string qcode = req.params["code"];
             if (qcode.length == 0)
-                throw new HttpServerException(HTTPStatus.badRequest, HTTPMsg.badRequest, req);
+                throw new HTTPServerException(HTTPStatus.badRequest);
             
             uint code = void;
             if (parseCode(qcode, code) == false)
-                throw new HttpServerException(HTTPStatus.badRequest, HTTPMsg.badRequest, req);
+                throw new HTTPServerException(HTTPStatus.badRequest);
             
             // Associated headers and modules
             SearchWindowsHeaderResult[] results_headers = searchWindowsHeadersByCode(code);
@@ -2572,18 +2551,17 @@ int main(string[] args)
 
             req.reply(200, buffer, "text/html");
             collectPeriodically();
-            return REQUEST_OK;
         })
         .addRoute("GET", "/windows/error/:symbol", (ref HTTPRequest req)
         {
             string qsymbol = req.params["symbol"];
             if (qsymbol.length == 0)
-                throw new HttpServerException(HTTPStatus.badRequest, HTTPMsg.badRequest, req);
+                throw new HTTPServerException(HTTPStatus.badRequest);
             
             char[256] symbolbuf = void;
             string symbolname = cast(string)toLowerBuf(symbolbuf, qsymbol);
             if (symbolname is null)
-                throw new HttpServerException(HTTPStatus.badRequest, HTTPMsg.badRequest, req);
+                throw new HTTPServerException(HTTPStatus.badRequest);
 
             WindowsHeader winheader = void;
             WindowsSymbolic winsymbol = databaseWindowsSymbolicByName(symbolname, winheader);
@@ -2593,7 +2571,7 @@ int main(string[] args)
             if (winsymbol.name == string.init)
             {
                 if (windoc.name == string.init && win32.length == 0)
-                    throw new HttpServerException(HTTPStatus.notFound, HTTPMsg.notFound, req);
+                    throw new HTTPServerException(HTTPStatus.notFound);
 
                 size_t docreserve = PAGE_MARKUP + windoc.html.length;
                 foreach (ref Win32Result result; win32)
@@ -2630,7 +2608,7 @@ int main(string[] args)
 
                 req.reply(200, docbuffer, "text/html");
                 collectPeriodically();
-                return REQUEST_OK;
+                return;
             }
 
             // Associated modules
@@ -2725,7 +2703,6 @@ int main(string[] args)
 
             req.reply(200, buffer, "text/html");
             collectPeriodically();
-            return REQUEST_OK;
         })
         //
         // pub content

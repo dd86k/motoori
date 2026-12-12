@@ -104,12 +104,11 @@ HTTPServer addSitemapRoutes(HTTPServer http)
         char[300] originbuf = void;
         const(char)[] origin = requestOrigin(req, originbuf);
         if (origin.length == 0)
-            throw new HttpServerException(HTTPStatus.badRequest, HTTPMsg.badRequest, req);
+            throw new HTTPServerException(HTTPStatus.badRequest);
 
         HTTPReply buffer = HTTPReply.create(1024 + estimate * 128);
         putSitemap(buffer, origin);
 
         req.reply(200, buffer, "application/xml");
-        return REQUEST_OK;
     });
 }

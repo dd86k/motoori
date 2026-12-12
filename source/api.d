@@ -21,7 +21,7 @@ private:
 enum string API_PREFIX = "/api/";
 
 // Data only changes when a scan is loaded, which needs a restart anyway.
-enum const(char) *API_CACHE_CONTROL = "public, max-age=3600";
+enum string API_CACHE_CONTROL = "public, max-age=3600";
 
 // A reply that outgrows its buffer is realloc'd and copied, and the listings
 // run into the megabytes, so they size themselves off the text they will hold.
@@ -230,21 +230,20 @@ void putWin32Matches(ref HTTPReply buffer, Win32Result[] results)
     buffer.put(']');
 }
 
-int reply(ref HTTPRequest req, ref HTTPReply buffer)
+void reply(ref HTTPRequest req, ref HTTPReply buffer)
 {
     req.addHeader("Cache-Control", API_CACHE_CONTROL);
     // Read-only public data, so browser clients get to use it directly
     req.addHeader("Access-Control-Allow-Origin", "*");
     req.reply(200, buffer, "application/json");
     collectPeriodically();
-    return REQUEST_OK;
 }
 
 //
 // Endpoints
 //
 
-int apiIndex(ref HTTPRequest req)
+void apiIndex(ref HTTPRequest req)
 {
     HTTPReply buffer = HTTPReply.create(1024);
     buffer.put(`{`);
@@ -269,7 +268,7 @@ int apiIndex(ref HTTPRequest req)
     return reply(req, buffer);
 }
 
-int apiStats(ref HTTPRequest req)
+void apiStats(ref HTTPRequest req)
 {
     DatabaseStatistics stats = databaseStatistics();
 
@@ -300,12 +299,12 @@ const(char)[] databaseUpdated()
     return stamp.toISOExtString();
 }
 
-int apiWindowsCode(ref HTTPRequest req)
+void apiWindowsCode(ref HTTPRequest req)
 {
     string qcode = req.params["code"];
     uint code = void;
     if (parseCode(qcode, code) == false)
-        throw new HttpServerException(HTTPStatus.badRequest, HTTPMsg.badRequest, req);
+        throw new HTTPServerException(HTTPStatus.badRequest);
 
     SearchWindowsHeaderResult[] headers = searchWindowsHeadersByCode(code);
     SearchWindowsModuleResult[] modules = searchWindowsModulesByCode(code);
@@ -332,11 +331,11 @@ int apiWindowsCode(ref HTTPRequest req)
     return reply(req, buffer);
 }
 
-int apiWindowsError(ref HTTPRequest req)
+void apiWindowsError(ref HTTPRequest req)
 {
     string qsymbol = req.params["symbol"];
     if (qsymbol.length == 0)
-        throw new HttpServerException(HTTPStatus.badRequest, HTTPMsg.badRequest, req);
+        throw new HTTPServerException(HTTPStatus.badRequest);
 
     // The three places a name can live, same as the symbolic page: a header
     // dump, an article of the driver documentation, or a Win32 code listing.
@@ -346,7 +345,7 @@ int apiWindowsError(ref HTTPRequest req)
     Win32Result[] win32 = databaseWin32ByName(qsymbol);
 
     if (winsymbol.name == string.init && windoc.name == string.init && win32.length == 0)
-        throw new HttpServerException(HTTPStatus.notFound, HTTPMsg.notFound, req);
+        throw new HTTPServerException(HTTPStatus.notFound);
 
     string name = winsymbol.name;
     string description = winsymbol.message;
@@ -426,7 +425,7 @@ int apiWindowsError(ref HTTPRequest req)
     return reply(req, buffer);
 }
 
-int apiWindowsHeaders(ref HTTPRequest req)
+void apiWindowsHeaders(ref HTTPRequest req)
 {
     WindowsHeader[] headers = databaseWindowsHeaders();
 
@@ -452,15 +451,15 @@ int apiWindowsHeaders(ref HTTPRequest req)
     return reply(req, buffer);
 }
 
-int apiWindowsHeader(ref HTTPRequest req)
+void apiWindowsHeader(ref HTTPRequest req)
 {
     string name = req.params["header"];
     if (name.length == 0)
-        throw new HttpServerException(HTTPStatus.badRequest, HTTPMsg.badRequest, req);
+        throw new HTTPServerException(HTTPStatus.badRequest);
 
     WindowsHeader header = databaseWindowsHeader(name);
     if (header.name == string.init)
-        throw new HttpServerException(HTTPStatus.notFound, HTTPMsg.notFound, req);
+        throw new HTTPServerException(HTTPStatus.notFound);
 
     size_t reserve = 1024 + header.description.length;
     foreach (ref WindowsSymbolic sym; header.symbolics)
@@ -490,7 +489,7 @@ int apiWindowsHeader(ref HTTPRequest req)
     return reply(req, buffer);
 }
 
-int apiWindowsModules(ref HTTPRequest req)
+void apiWindowsModules(ref HTTPRequest req)
 {
     WindowsModule[] modules = databaseWindowsModules();
 
@@ -516,15 +515,15 @@ int apiWindowsModules(ref HTTPRequest req)
     return reply(req, buffer);
 }
 
-int apiWindowsModule(ref HTTPRequest req)
+void apiWindowsModule(ref HTTPRequest req)
 {
     string name = req.params["module"];
     if (name.length == 0)
-        throw new HttpServerException(HTTPStatus.badRequest, HTTPMsg.badRequest, req);
+        throw new HTTPServerException(HTTPStatus.badRequest);
 
     WindowsModule mod = databaseWindowsModule(name);
     if (mod.name == string.init)
-        throw new HttpServerException(HTTPStatus.notFound, HTTPMsg.notFound, req);
+        throw new HTTPServerException(HTTPStatus.notFound);
 
     size_t reserve = 1024 + mod.name.length + mod.description.length;
     foreach (ref WindowsModuleError err; mod.messages)
@@ -554,7 +553,7 @@ int apiWindowsModule(ref HTTPRequest req)
     return reply(req, buffer);
 }
 
-int apiWindowsReleases(ref HTTPRequest req)
+void apiWindowsReleases(ref HTTPRequest req)
 {
     WindowsRelease[] releases = databaseWindowsReleases();
 
@@ -575,7 +574,7 @@ int apiWindowsReleases(ref HTTPRequest req)
     return reply(req, buffer);
 }
 
-int apiCrtList(ref HTTPRequest req)
+void apiCrtList(ref HTTPRequest req)
 {
     DatabaseCrt[] runtimes = databaseListCrt();
 
@@ -596,15 +595,15 @@ int apiCrtList(ref HTTPRequest req)
     return reply(req, buffer);
 }
 
-int apiCrt(ref HTTPRequest req)
+void apiCrt(ref HTTPRequest req)
 {
     string key = req.params["runtime"];
     if (key.length == 0)
-        throw new HttpServerException(HTTPStatus.badRequest, HTTPMsg.badRequest, req);
+        throw new HTTPServerException(HTTPStatus.badRequest);
 
     DatabaseCrt crt = databaseCrt(key);
     if (crt.name == string.init)
-        throw new HttpServerException(HTTPStatus.notFound, HTTPMsg.notFound, req);
+        throw new HTTPServerException(HTTPStatus.notFound);
 
     size_t reserve = 1024;
     foreach (ref DatabaseCrtMessage msg; crt.messages)
@@ -651,11 +650,11 @@ void putResultURL(ref HTTPReply buffer, ref SearchResult result)
     putField(buffer, "url", url);
 }
 
-int apiSearch(ref HTTPRequest req)
+void apiSearch(ref HTTPRequest req)
 {
-    string query = req.param("q");
+    string query = req.query("q");
     if (query == null)
-        throw new HttpServerException(HTTPStatus.badRequest, HTTPMsg.badRequest, req);
+        throw new HTTPServerException(HTTPStatus.badRequest);
 
     SearchResult[] results = search(query);
 
