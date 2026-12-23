@@ -15,7 +15,7 @@ subPackage {
 }
 
 # Server code
-dependency "ddhttpd" repository="git+https://github.com/dd86k/ddhttpd.git" version="5d5b9709fabb349e6dbba55dd52cc61767fdc653"
+dependency "ddhttpd" repository="git+https://github.com/dd86k/ddhttpd.git" version="4dedba22354e95d1acb17b31fced82f30d338c27"
 
 subPackage {
 	name "integration-memleak"
