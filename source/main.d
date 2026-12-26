@@ -1,7 +1,9 @@
 module hoster.main;
 
 import std.compiler : version_major, version_minor;
+import std.datetime.systime : Clock;
 import std.format;
+import std.functional : toDelegate;
 import std.stdio;
 import std.getopt;
 import std.string : toLower, stripRight;
@@ -54,6 +56,53 @@ HTTPServer addPubRoute(HTTPServer http, string path, const(char)[] contentType)
     return http
         .addRoute("GET", path, handler)
         .addRoute("HEAD", path, handler);
+}
+
+// Weak, since /search prints its own timing. Null until startup sets it,
+// and always null in debug builds, which re-read pub/ per request.
+__gshared string site_etag;
+
+/// Make the entity tag for a server started at stdTime.
+string makeETag(long stdTime)
+{
+    return format(`W/"%x"`, stdTime);
+}
+
+/// True if an If-None-Match header lists etag, weak or strong.
+bool matchETag(const(char)[] header, const(char)[] etag)
+{
+    import std.algorithm.searching : canFind;
+
+    // The quotes cannot appear inside a tag, so this only matches a whole one
+    return etag.length > 2 && header.canFind(etag[2..$]);
+}
+unittest
+{
+    string etag = makeETag(0xabc);
+    assert(etag == `W/"abc"`);
+    assert(matchETag(`W/"abc"`, etag));
+    assert(matchETag(`"abc"`, etag));
+    assert(matchETag(`"1", W/"abc", "2"`, etag));
+    assert(matchETag(`W/"abcd"`, etag) == false);
+    assert(matchETag(`W/"0abc"`, etag) == false);
+    assert(matchETag(`abc`, etag) == false);
+    assert(matchETag(null, etag) == false);
+    assert(matchETag(`W/"abc"`, null) == false);
+}
+
+/// Tag GET and HEAD replies, answering 304 when the client has the current one.
+bool checkETag(ref HTTPRequest req)
+{
+    if (site_etag is null || (req.method != "GET" && req.method != "HEAD"))
+        return true;
+
+    req.addHeader("ETag", site_etag);
+    if (matchETag(req.header("If-None-Match"), site_etag) == false)
+        return true;
+
+    req.reply(304, HTTPReply.staticBuffer(""), null);
+    collectPeriodically();
+    return false;
 }
 
 // Operator-supplied markup for the About page, from --about-file. It comes
@@ -739,7 +788,7 @@ int main(string[] args)
         optres = getopt(args, config.caseSensitive,
         "from-folder",  "Load data from folder (default='data')", &odatafolder,
         "about-file",   "HTML fragment to include on the About page", &oaboutfile,
-        "all",          "Listen to all addresses", &all,
+        "all",          "Listen to all addresses (default: 127.0.0.1 only)", &all,
         "base-url",     "Origin for canonical URLs (default: request Host)", &base_url,
         "port",         "Listen to port (default=8999)", &port,
         "version",      "Show the version screen and exit.", &clipage,
@@ -787,10 +836,13 @@ int main(string[] args)
     else
         writeln("Pre-caching public resources");
 
+    debug {} else site_etag = makeETag(Clock.currStdTime);
+
     // vibe-http has:
     // - much longer compile times and memory usage
     // - issues compiling with specific compilers
     HTTPServer http = new HTTPServer()
+        .requestCheck(toDelegate(&checkETag))
         .onError((ref HTTPRequest req, Exception ex)
         {
             // Clients of the API get told what went wrong in the format they asked for
@@ -2720,9 +2772,12 @@ int main(string[] args)
         .addAPIRoutes()
     ;
     
-    http.start(port);
+    if (all)
+        http.start(port);
+    else
+        http.start("127.0.0.1", port);
     
-    writeln("Listening on port ", port);
+    writeln("Listening on ", all ? "all addresses" : "127.0.0.1", ", port ", port);
     
     // NOTE: looping readln
     //       This caused a significant issue with OpenRC's start-stop-daemon.1

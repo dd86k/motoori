@@ -68,3 +68,6 @@ Issues:
 
 Usually just `dub` to build and run a debug build.
 `dub build -b release --compiler=ldc2` for releases.
+
+The server only listens on 127.0.0.1, for a reverse proxy in front of it. Pass
+`--all` to listen on every address.
